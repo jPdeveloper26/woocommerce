@@ -1,0 +1,4 @@
+Significance: patch
+Type: fix
+
+Local pickup details in plain-text order emails are now shown on separate lines instead of running into each other, and the pickup address no longer has double spaces after commas.

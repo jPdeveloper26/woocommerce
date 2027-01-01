@@ -124,7 +124,7 @@ class ShippingController {
 		}
 
 		if ( $address ) {
-			$lines[] = nl2br( esc_html( str_replace( ',', ', ', $address ) ) );
+			$lines[] = nl2br( esc_html( preg_replace( '/, */', ', ', $address ) ) );
 		}
 
 		if ( $details ) {
@@ -193,8 +193,8 @@ class ShippingController {
 			return $return_value;
 		}
 
-		// Join all the lines with a <br> separator.
-		return implode( '<br>', $lines );
+		// Join the lines with <br> for HTML, plus a newline so plain-text emails, which strip the tags, keep them apart.
+		return implode( "<br>\n", $lines );
 	}
 
 	/**

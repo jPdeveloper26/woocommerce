@@ -112,6 +112,88 @@ class ShowLocalPickupDetailsTest extends \WC_Unit_Test_Case {
 	}
 
 	/**
+	 * Plain-text emails strip the tags, so the lines need more than a <br> between them.
+	 *
+	 * @testdox Without its tags, a pickup order's details keep one line each.
+	 */
+	public function test_pickup_details_keep_their_lines_without_tags(): void {
+		$order = $this->order_shipped_by(
+			'pickup_location',
+			array(
+				'pickup_location' => 'Downtown Store',
+				'pickup_address'  => '12 High Street,London,W1',
+				'pickup_details'  => "We'll text you when it's ready.",
+			)
+		);
+
+		$shown = wp_strip_all_tags( $this->controller->show_local_pickup_details( 'Flat rate', $order ) );
+
+		$this->assertSame( "Collection from Downtown Store:\n12 High Street, London, W1\nWe'll text you when it's ready.", $shown );
+	}
+
+	/**
+	 * Stored pickup addresses are formatted with ', ' already, so spacing the commas again doubled the spaces.
+	 *
+	 * @testdox An address that already has spaces after its commas keeps single spaces.
+	 */
+	public function test_an_address_with_spaced_commas_keeps_single_spaces(): void {
+		$order = $this->order_shipped_by(
+			'pickup_location',
+			array(
+				'pickup_location' => 'Downtown Store',
+				'pickup_address'  => '12 High Street, London,  W1',
+			)
+		);
+
+		$shown = $this->controller->show_local_pickup_details( 'Flat rate', $order );
+
+		$this->assertStringContainsString( '12 High Street, London, W1', $shown );
+		$this->assertStringNotContainsString( ',  ', $shown, 'No comma should be followed by two spaces.' );
+	}
+
+	/**
+	 * The reported case: in a plain-text order email the location, the address and the details ran into each other.
+	 *
+	 * @testdox A plain-text order email shows the pickup location, address and details on separate lines.
+	 */
+	public function test_plain_text_order_email_keeps_pickup_lines_apart(): void {
+		$order = \WC_Helper_Order::create_order();
+		foreach ( array_keys( $order->get_shipping_methods() ) as $item_id ) {
+			$order->remove_item( $item_id );
+		}
+		$item = new \WC_Order_Item_Shipping();
+		$item->set_method_title( 'Local Pickup' );
+		$item->set_method_id( 'pickup_location' );
+		$item->set_total( '0' );
+		$item->add_meta_data( 'pickup_location', 'Simplay Rugs', true );
+		$item->add_meta_data( 'pickup_address', '205 Wolverhampton Street, Dudley, DY1 1ED', true );
+		$item->add_meta_data( 'pickup_details', "We'll email you once your order is ready.", true );
+		$order->add_item( $item );
+		$order->save();
+
+		// Render the plain-text order details the way a plain-text email does: the template, then tags stripped.
+		$filter = array( $this->controller, 'show_local_pickup_details' );
+		add_filter( 'woocommerce_order_shipping_to_display', $filter, 10, 2 );
+		ob_start();
+		try {
+			wc_get_template(
+				'emails/plain/email-order-details.php',
+				array(
+					'order'         => $order,
+					'sent_to_admin' => false,
+					'plain_text'    => true,
+					'email'         => WC()->mailer()->emails['WC_Email_Customer_Processing_Order'],
+				)
+			);
+		} finally {
+			$content = wp_strip_all_tags( (string) ob_get_clean() );
+			remove_filter( 'woocommerce_order_shipping_to_display', $filter, 10 );
+		}
+
+		$this->assertStringContainsString( "Collection from Simplay Rugs:\n205 Wolverhampton Street, Dudley, DY1 1ED\nWe'll email you once your order is ready.", $content );
+	}
+
+	/**
 	 * A delivered order is left exactly as the rest of the store rendered it.
 	 *
 	 * @testdox A delivered order is left as it was.
